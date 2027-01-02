@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       zip_path:
-        description: "Repo path to uploaded ZIP (e.g. uploads/aether-tides-v4-cap3000-apk.zip)"
+        description: "Repo path to uploaded ZIP (e.g. aether-tides-v4.1-android-ready.zip)"
         required: true
-        default: "aether-tides-v4-cap3000-apk.zip"
+        default: "aether-tides-v4.1-android-ready.zip"
 
 jobs:
   build:
@@ -15,40 +15,35 @@ jobs:
 
       - name: Unpack ZIP & assemble Android project
         run: |
+          rm -rf work
           mkdir -p work
           unzip -q "${{ inputs.zip_path }}" -d work
-          SRC_ROOT=$(find work -maxdepth 3 -name "www" -type d | head -n 1 | xargs dirname)
+          SRC_ROOT=$(find work -maxdepth 4 -path "*/webview-android/app" -type d | xargs dirname | xargs dirname | head -n 1)
           PROJ="work/android-build"
           mkdir -p "$PROJ/app/src/main/assets"
           cp -r "$SRC_ROOT/webview-android/." "$PROJ/"
-          cp -r "$SRC_ROOT/www" "$PROJ/app/src/main/assets/www"
+          if [ -d "$SRC_ROOT/www" ] && [ ! -d "$PROJ/app/src/main/assets/www" ]; then
+            cp -r "$SRC_ROOT/www" "$PROJ/app/src/main/assets/www"
+          fi
 
-          cat > "$PROJ/settings.gradle" << 'EOF'
-          pluginManagement {
-            repositories { google(); mavenCentral(); gradlePluginPortal() }
-          }
-          dependencyResolutionManagement {
-            repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-            repositories { google(); mavenCentral() }
-          }
-          rootProject.name = "AetherTides"
-          include ':app'
-          EOF
-
-      - name: Set up JDK & Android SDK
-        uses: actions/setup-java@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Build Debug APK
-        run: |
-          cd work/android-build
-          gradle assembleDebug --no-daemon
+        working-directory: work/android-build
+        run: gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: aether-tides-v4.1-apk
+          name: aether-tides-v4-apk
           path: work/android-build/app/build/outputs/apk/debug/app-debug.apk
