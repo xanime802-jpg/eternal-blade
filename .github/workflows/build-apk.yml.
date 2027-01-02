@@ -1,0 +1,54 @@
+name: Build APK from ZIP
+on:
+  workflow_dispatch:
+    inputs:
+      zip_path:
+        description: "Repo path to uploaded ZIP (e.g. uploads/aether-tides-v4-cap3000-apk.zip)"
+        required: true
+        default: "aether-tides-v4-cap3000-apk.zip"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack ZIP & assemble Android project
+        run: |
+          mkdir -p work
+          unzip -q "${{ inputs.zip_path }}" -d work
+          SRC_ROOT=$(find work -maxdepth 3 -name "www" -type d | head -n 1 | xargs dirname)
+          PROJ="work/android-build"
+          mkdir -p "$PROJ/app/src/main/assets"
+          cp -r "$SRC_ROOT/webview-android/." "$PROJ/"
+          cp -r "$SRC_ROOT/www" "$PROJ/app/src/main/assets/www"
+
+          cat > "$PROJ/settings.gradle" << 'EOF'
+          pluginManagement {
+            repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+            repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+            repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "AetherTides"
+          include ':app'
+          EOF
+
+      - name: Set up JDK & Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+
+      - name: Build Debug APK
+        run: |
+          cd work/android-build
+          gradle assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-tides-v4-apk
+          path: work/android-build/app/build/outputs/apk/debug/app-debug.apk
