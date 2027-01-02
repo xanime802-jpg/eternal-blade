@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       zip_path:
-        description: "Repo path to uploaded ZIP (e.g. aether-tides-v4.1-android-ready.zip)"
+        description: "Repo path to uploaded ZIP"
         required: true
         default: "aether-tides-v4.1-android-ready.zip"
 
@@ -11,7 +11,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Verify ZIP exists
+        run: |
+          ls -la
+          test -f "${{ inputs.zip_path }}"
 
       - name: Unpack ZIP & assemble Android project
         run: |
@@ -19,6 +25,9 @@ jobs:
           mkdir -p work
           unzip -q "${{ inputs.zip_path }}" -d work
           SRC_ROOT=$(find work -maxdepth 4 -path "*/webview-android/app" -type d | xargs dirname | xargs dirname | head -n 1)
+          echo "SRC_ROOT=$SRC_ROOT"
+          test -n "$SRC_ROOT"
+
           PROJ="work/android-build"
           mkdir -p "$PROJ/app/src/main/assets"
           cp -r "$SRC_ROOT/webview-android/." "$PROJ/"
@@ -31,16 +40,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      # <-- YAHAN: purana "Set up Gradle" aur "Build Debug APK" hata kar yeh daalo
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
@@ -50,8 +53,10 @@ jobs:
         working-directory: work/android-build
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK
+      - name: Upload APK artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: aether-tides-v4-apk
           path: work/android-build/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
